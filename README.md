@@ -8,18 +8,32 @@ Las preguntas son las **oficiales del ICFES**, recortadas tal cual de los cuader
 
 ## Cómo usarla
 
-**Versión en línea:** https://froylanjimenez.github.io/CESUM-Saber/ (modo local: el progreso se guarda en el navegador de cada estudiante; para el ranking compartido usa el servidor).
+**Versión en línea:** https://froylanjimenez.github.io/CESUM-Saber/ — guarda el progreso en la nube (Firebase), así que el
+ranking es compartido entre todos los estudiantes y cada uno puede entrar desde cualquier dispositivo.
 
-| Modo | Cómo | Ranking |
-|---|---|---|
-| **Servidor (recomendado en el colegio)** | `./iniciar.sh` y los estudiantes abren `http://IP-del-equipo:8080` | Compartido entre todos |
-| Servidor solo en este equipo | `python3 server/servidor.py` → http://localhost:8080 | Compartido (en este equipo) |
-| Sin servidor | Abrir `app/index.html` en el navegador | Solo perfiles de ese navegador |
+| Modo | Cómo | Dónde se guarda | Ranking |
+|---|---|---|---|
+| **En línea (recomendado)** | Abrir el enlace de arriba | Firebase (nube) | Compartido entre todos |
+| Servidor del colegio (sin internet) | `./iniciar.sh` y abrir `http://IP-del-equipo:8080` | `server/datos/usuarios.json` | Compartido en la red local |
+| Sin servidor | Abrir `app/index.html` | Este navegador | Solo perfiles de ese navegador |
 
-Cada estudiante entra con **nombre, curso y un PIN de 4 dígitos** (el PIN se guarda cifrado).
+La app elige sola: si hay servidor del colegio lo usa; si no, Firebase; y sin internet, el modo local.
+
+Cada estudiante entra con **nombre, curso y un PIN de 4 dígitos**. En la nube, nombre y curso forman una cuenta de
+Firebase Authentication y el PIN su contraseña (Firebase la guarda cifrada).
 Los datos del servidor quedan en `server/datos/usuarios.json` (haz copia de ese archivo para respaldar).
 
 Solo se necesita Python 3 (sin librerías extra).
+
+## Firebase
+
+- Proyecto `cesum-saber` (plan gratuito Spark): https://console.firebase.google.com/project/cesum-saber
+- Configuración web pública en `app/data/firebase-config.js` (para apagar la nube, ponla en `null`).
+- Reglas de seguridad en `firestore.rules` (ya publicadas en la consola):
+  - `usuarios/{uid}`: progreso completo; solo lo lee y escribe su dueño.
+  - `ranking/{uid}`: nombre, curso, avatar, XP y racha; lo leen los usuarios con sesión y solo lo escribe su dueño (campos validados).
+- Límite: 100 cuentas nuevas por hora desde una misma IP (Authentication → Configuración → Cuota de registros).
+- Si un estudiante olvida su PIN: borra su usuario en Authentication → Usuarios y que vuelva a entrar (empieza de cero).
 
 ## Mecánicas
 
