@@ -149,12 +149,101 @@
     async ranking() { return (await this._api("ranking")).ranking; },
   };
 
+  // ---------- Backend Firebase (nube) ----------
+  const FB_VER = "10.12.2";
+  const slug = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const Firebase = {
+    modo: "firebase",
+    async iniciar() {
+      const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
+      const [app, auth, fs] = await Promise.all([
+        import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js"),
+      ]);
+      this.a = auth; this.f = fs;
+      const fbApp = app.initializeApp(window.FIREBASE_CONFIG);
+      this.auth = auth.getAuth(fbApp);
+      this.db = fs.getFirestore(fbApp);
+      // espera a que Firebase recupere la sesión guardada
+      this.usuario = await new Promise((ok) => { const fin = auth.onAuthStateChanged(this.auth, (u) => { fin(); ok(u); }); });
+      return this;
+    },
+    _credenciales(nombre, curso, pin) {
+      const id = `${slug(nombre)}.${slug(curso)}`;
+      if (!slug(nombre) || !slug(curso)) throw new Error("Escribe tu nombre y tu curso.");
+      if (!/^\d{4}$/.test(pin)) throw new Error("El PIN debe tener 4 dígitos.");
+      return { email: `${id}@cesum-saber.app`, clave: `cesum-${pin}-${id}`.slice(0, 64) };
+    },
+    async _leer(uid) {
+      const d = await this.f.getDoc(this.f.doc(this.db, "usuarios", uid));
+      return d.exists() ? JSON.parse(d.data().estado) : null;
+    },
+    async entrar(nombre, curso, pin, avatar) {
+      const { email, clave } = this._credenciales(nombre, curso, pin);
+      const a = this.a;
+      let cred;
+      try {
+        cred = await a.signInWithEmailAndPassword(this.auth, email, clave);
+      } catch (e) {
+        if (!["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password", "auth/invalid-login-credentials"].includes(e.code)) throw traducir(e);
+        try {
+          cred = await a.createUserWithEmailAndPassword(this.auth, email, clave);
+        } catch (e2) {
+          if (e2.code === "auth/email-already-in-use") throw new Error("El PIN no coincide con ese nombre y curso.");
+          throw traducir(e2);
+        }
+      }
+      this.usuario = cred.user;
+      let estado = await this._leer(cred.user.uid);
+      if (!estado) {
+        estado = estadoNuevo({ nombre: nombre.trim(), curso: curso.trim().toUpperCase(), avatar });
+        await this.guardar(estado);
+      }
+      return estado;
+    },
+    async sesion() {
+      if (!this.usuario) return null;
+      try { return await this._leer(this.usuario.uid); } catch { return null; }
+    },
+    async guardar(estado) {
+      if (!this.usuario) return;
+      const { doc, setDoc } = this.f;
+      const uid = this.usuario.uid;
+      const r = resumen(estado);
+      await Promise.all([
+        setDoc(doc(this.db, "usuarios", uid), { estado: JSON.stringify(estado), actualizado: Date.now() }),
+        setDoc(doc(this.db, "ranking", uid), {
+          nombre: String(r.nombre).slice(0, 40), curso: String(r.curso).slice(0, 10), avatar: r.avatar || "🙂",
+          xp: Math.round(r.xp), xpSemana: Math.round(r.xpSemana), semana: r.semana, racha: Math.round(r.racha),
+          ultimoDia: r.ultimoDia || null, actualizado: Date.now(),
+        }),
+      ]);
+    },
+    async salir() { await this.a.signOut(this.auth); this.usuario = null; },
+    async ranking() {
+      const { collection, getDocs, query, orderBy, limit } = this.f;
+      const snap = await getDocs(query(collection(this.db, "ranking"), orderBy("xp", "desc"), limit(300)));
+      return snap.docs.map((d) => d.data());
+    },
+  };
+
+  function traducir(e) {
+    const m = {
+      "auth/network-request-failed": "Sin conexión a internet. Revisa tu red e inténtalo de nuevo.",
+      "auth/too-many-requests": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+    };
+    return new Error(m[e.code] || "No se pudo entrar (" + (e.code || e.message) + ").");
+  }
+
   async function detectar() {
-    if (location.protocol === "file:") return Local;
-    try {
-      const r = await fetch("/api/ping", { cache: "no-store" });
-      if (r.ok && (await r.json()).ok) return Servidor;
-    } catch {}
+    if (location.protocol !== "file:") {
+      try {
+        const r = await fetch("api/ping", { cache: "no-store" });
+        if (r.ok && (await r.json()).ok) return Servidor;
+      } catch {}
+    }
+    if (window.FIREBASE_CONFIG && navigator.onLine !== false && location.protocol !== "file:") {
+      try { return await Firebase.iniciar(); } catch (e) { console.warn("Firebase no disponible, se usa modo local", e); }
+    }
     return Local;
   }
 

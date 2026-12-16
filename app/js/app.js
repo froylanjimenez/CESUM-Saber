@@ -102,8 +102,15 @@
   let tGuardar;
   function guardar() {
     clearTimeout(tGuardar);
-    tGuardar = setTimeout(() => store.guardar(E).catch((e) => toast("No se pudo guardar: " + e.message, "error")), 400);
+    tGuardar = setTimeout(guardarYa, store.modo === "firebase" ? 1500 : 400);
   }
+
+  function guardarYa() {
+    clearTimeout(tGuardar);
+    if (!E) return;
+    store.guardar(E).catch((e) => toast("No se pudo guardar: " + esc(e.message), "error"));
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarYa(); });
 
   function dia() {
     const h = Store.hoy();
@@ -375,7 +382,9 @@
           ${AVATARES.map((a, i) => `<label><input type="radio" name="avatar" value="${a}" ${i === 0 ? "checked" : ""}><span>${a}</span></label>`).join("")}
         </fieldset>
         <button class="btn btn-pri btn-bloque" type="submit">Empezar</button>
-        <p class="nota">${store.modo === "servidor"
+        <p class="nota">${store.modo === "firebase"
+          ? "Tu progreso se guarda en la nube: entra con el mismo nombre, curso y PIN desde cualquier celular o computador."
+          : store.modo === "servidor"
           ? "Conectado al servidor del colegio: tu progreso y el ranking se comparten con tu curso."
           : "Modo local: tu progreso se guarda en este navegador. Para competir con tu curso, el docente debe abrir la app desde el servidor."}</p>
       </form>
@@ -947,7 +956,7 @@
           <span class="nom">${esc(r.nombre)}<small>${esc(r.curso)} · ${liga(r.xp).icono} ${liga(r.xp).nombre}</small></span>
           <span class="pts">${clave === "racha" ? "🔥 " + r.racha : r[clave].toLocaleString("es-CO") + " XP"}</span></li>`).join("")}
       </ol>
-      <p class="nota">${store.modo === "servidor" ? "Ranking compartido del servidor del colegio. La tabla semanal se reinicia cada lunes." : "Modo local: el ranking muestra los perfiles creados en este equipo. Usa el servidor para competir con todo tu curso."}</p>`;
+      <p class="nota">${store.modo === "firebase" ? "Ranking en vivo de todos los estudiantes de CESUM-Saber. La tabla semanal se reinicia cada lunes." : store.modo === "servidor" ? "Ranking compartido del servidor del colegio. La tabla semanal se reinicia cada lunes." : "Modo local: el ranking muestra los perfiles creados en este equipo. Usa el servidor para competir con todo tu curso."}</p>`;
     document.getElementById("soloCurso").onchange = (ev) => { location.hash = `#/ranking/${base}${ev.target.checked ? "-curso" : ""}`; };
   }
 
@@ -1024,6 +1033,7 @@
 
   (async function inicio() {
     store = await Store.detectar();
+    window.CESUM = { get store() { return store; }, get estado() { return E; } }; // útil para depurar
     E = await store.sesion();
     if (E) {
       // migraciones suaves
