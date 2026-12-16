@@ -8,6 +8,8 @@ Las preguntas son las **oficiales del ICFES**, recortadas tal cual de los cuader
 
 ## Cómo usarla
 
+**Versión en línea:** https://froylanjimenez.github.io/CESUM-Saber/ (modo local: el progreso se guarda en el navegador de cada estudiante; para el ranking compartido usa el servidor).
+
 | Modo | Cómo | Ranking |
 |---|---|---|
 | **Servidor (recomendado en el colegio)** | `./iniciar.sh` y los estudiantes abren `http://IP-del-equipo:8080` | Compartido entre todos |
